@@ -1,0 +1,704 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Gradient Descent Practice: Simple Regression</title>
+  <meta name="description" content="Practice intuition for gradient descent with simple 1-parameter regression models." />
+  <!-- Chart.js CDN (no framework) -->
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+  <style>
+    :root {
+      --bg: #ffffff;
+      --panel: #f7f7f8;
+      --text: #1f2328;
+      --muted: #6a737d;
+      --accent: #2f81f7;
+      --border: #eaeef2;
+    }
+
+    * { box-sizing: border-box; }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      background: var(--bg);
+      color: var(--text);
+      font: 16px/1.4 system-ui, -apple-system, Segoe UI, Roboto, Ubuntu, Cantarell, Noto Sans, Helvetica, Arial, "Apple Color Emoji", "Segoe UI Emoji";
+    }
+
+    header {
+      padding: 18px 16px 10px;
+      border-bottom: 1px solid var(--border);
+      background: var(--bg);
+      position: sticky;
+      top: 0;
+      z-index: 10;
+    }
+    header h1 {
+      margin: 0 0 6px;
+      font-size: 1.25rem;
+      font-weight: 600;
+      letter-spacing: 0.2px;
+    }
+    header p {
+      margin: 0;
+      color: var(--muted);
+      font-size: 0.95rem;
+    }
+
+    .controls {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px 12px;
+      align-items: center;
+      padding: 12px 16px;
+      border-bottom: 1px solid var(--border);
+      background: var(--panel);
+    }
+
+    .btn {
+      appearance: none;
+      border: 1px solid var(--border);
+      background: #fff;
+      color: var(--text);
+      border-radius: 8px;
+      padding: 8px 12px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: border-color .15s ease, box-shadow .15s ease, transform .02s ease;
+    }
+    .btn:hover { border-color: #d0d7de; }
+    .btn:active { transform: translateY(1px); }
+    .btn.primary {
+      background: var(--accent);
+      color: #fff;
+      border-color: var(--accent);
+    }
+
+    .status {
+      margin-left: auto;
+      color: var(--muted);
+      font-size: 0.95rem;
+    }
+
+    main {
+      padding: 16px;
+    }
+
+    .grid {
+      display: grid;
+      grid-template-columns: 1fr;
+      gap: 16px;
+    }
+    @media (min-width: 900px) {
+      .grid { grid-template-columns: 1fr 1fr; }
+    }
+
+    .card {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 12px;
+      min-height: 320px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .card h2 {
+      margin: 0;
+      font-size: 1rem;
+      font-weight: 600;
+    }
+    .subtle { color: var(--muted); font-size: 0.9rem; }
+
+    .chart-wrap {
+      position: relative;
+      flex: 1;
+      min-height: 260px;
+    }
+
+    footer {
+      padding: 16px;
+      color: var(--muted);
+      font-size: 0.9rem;
+      border-top: 1px solid var(--border);
+    }
+
+    /* Tables */
+    .tables { padding: 0 16px 16px; }
+    .hidden { display: none; }
+    .table-wrap { overflow: auto; max-height: 320px; border: 1px solid var(--border); border-radius: 8px; background: #fff; }
+    table.simple-table { width: 100%; border-collapse: collapse; font-size: 0.95rem; }
+    table.simple-table thead th { position: sticky; top: 0; background: #f9fafb; text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--border); }
+    table.simple-table tbody td { padding: 6px 10px; border-bottom: 1px solid #f0f3f6; }
+    table.simple-table tbody tr:hover { background: #f9fbff; }
+    .row-current { background: #fff3f3 !important; }
+
+    /* Paste panel */
+    .paste-panel {
+      margin: 12px 16px 0;
+      padding: 12px;
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>Gradient Descent Practice: Simple Regression</h1>
+  </header>
+
+  <div class="controls">
+    <button id="resetBtn" class="btn primary" title="Regenerate a fresh dataset and plots">Reset</button>
+    <button id="copyBtn" class="btn" title="Copy the current dataset as CSV to clipboard">Copy CSV</button>
+    <button id="pasteBtn" class="btn" title="Paste parameter values instead of uploading">Paste Values</button>
+    <button id="startBtn" class="btn" title="Animate the sequence" disabled>Start Animation</button>
+    <button id="rerunBtn" class="btn" title="Restart the animation from the beginning" disabled>Rerun Animation</button>
+    <button id="toggleTablesBtn" class="btn" title="Show or hide data tables" style="margin-left:auto">Show Tables</button>
+  </div>
+
+  <section id="pastePanel" class="paste-panel hidden" aria-label="Paste parameter values">
+    <div style="display:flex; gap:12px; align-items:flex-start; flex-wrap:wrap">
+      <textarea id="pasteTextarea" rows="6" style="flex:1 1 420px; min-width:260px" placeholder="Paste parameter values here.\nAccepts numbers separated by newlines, commas, or spaces.\nExample:\n0.0\n0.8\n1.28\n1.504\n..."></textarea>
+      <div class="paste-actions" style="display:flex; flex-direction:column; gap:8px; min-width:180px">
+        <button id="loadPasteBtn" class="btn primary">Load Values</button>
+        <button id="closePasteBtn" class="btn">Close</button>
+        <div class="subtle">Note: 0 is prepended as the starting parameter.</div>
+      </div>
+    </div>
+  </section>
+
+  <main>
+    <div class="grid">
+      <div class="card">
+        <h2>Dataset</h2>
+        <div class="chart-wrap">
+          <canvas id="dataChart" aria-label="Scatter plot of generated dataset" role="img"></canvas>
+        </div>
+      </div>
+
+      <div class="card" id="mseCard">
+        <h2>MSE vs parameter</h2>
+        <div class="subtle" id="mseHint">Quadratic loss curve for the single parameter (a or b)</div>
+        <div class="chart-wrap">
+          <canvas id="mseChart" aria-label="Mean squared error vs parameter" role="img"></canvas>
+        </div>
+      </div>
+    </div>
+  </main>
+
+  <section id="tablesSection" class="tables hidden">
+    <div class="grid">
+      <div class="card">
+        <h2>Data (x, y)</h2>
+        <div class="table-wrap">
+          <table id="dataTable" class="simple-table" aria-label="Dataset values">
+            <thead><tr><th>x</th><th>y</th></tr></thead>
+            <tbody></tbody>
+          </table>
+        </div>
+      </div>
+      <div class="card">
+        <h2>Parameters</h2>
+        <div class="table-wrap">
+          <table id="paramTable" class="simple-table" aria-label="Uploaded parameter sequence">
+            <thead><tr><th>step</th><th>value</th></tr></thead>
+            <tbody></tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  
+
+  <script>
+    // --- Utilities ---
+    function randUniform(min, max) { return min + Math.random() * (max - min); }
+    function gaussianNoise(mean = 0, std = 1) {
+      // Box-Muller transform
+      let u = 0, v = 0;
+      while (u === 0) u = Math.random();
+      while (v === 0) v = Math.random();
+      const z = Math.sqrt(-2.0 * Math.log(u)) * Math.cos(2.0 * Math.PI * v);
+      return mean + z * std;
+    }
+
+    function linspace(min, max, n) {
+      const arr = [];
+      const step = (max - min) / (n - 1);
+      for (let i = 0; i < n; i++) arr.push(min + i * step);
+      return arr;
+    }
+
+    // Formatting helper
+    const fmt = (v, k=6) => Number(v).toFixed(k);
+
+    // --- Data generation ---
+    function generateDataset(n = 20) {
+      const xVals = linspace(-5, 5, n);
+      const modelType = Math.random() < 0.5 ? 'a' : 'b'; // 'a' => y = a x, 'b' => y = b
+      // Always choose a parameter farther from 0 for a more dramatic effect
+      const mag = randUniform(2.5, 5.0);
+      const sign = Math.random() < 0.5 ? -1 : 1;
+      const trueParam = sign * mag;
+  // Add more variance when the model is y = a·x to make it visually noisier
+  const noiseStd = modelType === 'a' ? 2.0 : 1.0;
+
+      const points = xVals.map(x => {
+        const yTrue = modelType === 'a' ? trueParam * x : trueParam;
+        const y = yTrue + gaussianNoise(0, noiseStd);
+        return { x, y };
+      });
+
+      return { modelType, trueParam, points };
+    }
+
+    // --- Loss computation ---
+    function computeMSE(points, param, modelType) {
+      const n = points.length;
+      let sum = 0;
+      if (modelType === 'a') {
+        for (const {x, y} of points) {
+          const yhat = param * x;
+          const d = yhat - y;
+          sum += d * d;
+        }
+      } else {
+        for (const {y} of points) {
+          const yhat = param;
+          const d = yhat - y;
+          sum += d * d;
+        }
+      }
+      return sum / n;
+    }
+
+    function bestParamClosedForm(points, modelType) {
+      if (modelType === 'a') {
+        let sxx = 0, sxy = 0;
+        for (const {x, y} of points) { sxx += x*x; sxy += x*y; }
+        return sxx === 0 ? 0 : (sxy / sxx);
+      } else {
+        let sy = 0;
+        for (const {y} of points) sy += y;
+        return sy / points.length; // mean(y)
+      }
+    }
+
+    function buildMSECurve(points, modelType) {
+      const pStar = bestParamClosedForm(points, modelType);
+      // Choose a symmetric range around the optimum to reveal the quadratic shape
+      const radius = modelType === 'a' ? 4 : 4; // simple, clear
+      const pMin = pStar - radius;
+      const pMax = pStar + radius;
+      const params = linspace(pMin, pMax, 121);
+      const losses = params.map(p => computeMSE(points, p, modelType));
+      const yStar = computeMSE(points, pStar, modelType);
+      const yZero = computeMSE(points, 0, modelType);
+      // Return paired points for a clean linear x-scale plot
+      const points2d = params.map((p, i) => ({ x: p, y: losses[i] }));
+      const yMin = Math.min(...losses);
+      return { params, losses, pStar, yStar, yZero, yMin, points2d };
+    }
+
+  // --- Chart setup ---
+  let dataChart = null;
+  let mseChart = null;
+  let currentPoints = null; // holds latest generated dataset
+  let currentModelType = null; // 'a' or 'b'
+  let curveCache = null;      // last computed curve summary
+
+  // Animation state
+  let paramSequence = [];
+  let seqPairs = [];
+  let seqIndex = 0;
+  let animTimer = null;
+  let yProjValue = null; // y baseline for projections on MSE plot
+
+    function pointsToCSV(points) {
+      const header = 'x,y';
+      const rows = points.map(p => `${p.x.toFixed(6)},${p.y.toFixed(6)}`);
+      return [header, ...rows].join('\n');
+    }
+
+    function downloadText(filename, text, mime = 'text/plain') {
+      const blob = new Blob([text], { type: `${mime};charset=utf-8;` });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = filename;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      URL.revokeObjectURL(url);
+    }
+
+    async function copyToClipboard(text) {
+      try {
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          await navigator.clipboard.writeText(text);
+          return true;
+        }
+      } catch (_) {}
+      // Fallback
+      try {
+        const ta = document.createElement('textarea');
+        ta.value = text;
+        ta.setAttribute('readonly', '');
+        ta.style.position = 'fixed';
+        ta.style.top = '-1000px';
+        document.body.appendChild(ta);
+        ta.select();
+        const ok = document.execCommand('copy');
+        document.body.removeChild(ta);
+        return ok;
+      } catch (_) {
+        return false;
+      }
+    }
+
+    function destroyCharts() {
+      if (dataChart) { dataChart.destroy(); dataChart = null; }
+      if (mseChart) { mseChart.destroy(); mseChart = null; }
+    }
+
+    // --- Tables rendering ---
+    function renderDataTable(points) {
+      const tbody = document.querySelector('#dataTable tbody');
+      if (!tbody) return;
+      tbody.innerHTML = points.map(p => `<tr><td>${fmt(p.x,6)}</td><td>${fmt(p.y,6)}</td></tr>`).join('');
+    }
+
+    function renderParamTable(seq) {
+      const tbody = document.querySelector('#paramTable tbody');
+      if (!tbody) return;
+      if (!seq || !seq.length) { tbody.innerHTML = ''; return; }
+      tbody.innerHTML = seq.map((v,i) => `<tr data-idx="${i}"><td>${i}</td><td>${fmt(v,6)}</td></tr>`).join('');
+    }
+
+    function highlightParamRow(idx) {
+      const tbody = document.querySelector('#paramTable tbody');
+      if (!tbody) return;
+      tbody.querySelectorAll('tr').forEach(tr => tr.classList.remove('row-current'));
+      const tr = tbody.querySelector(`tr[data-idx="${idx}"]`);
+      if (tr) tr.classList.add('row-current');
+    }
+
+    function makeDataChart(ctx, points, modelType) {
+      const xs = points.map(p => p.x);
+      const minX = Math.min(...xs);
+      const maxX = Math.max(...xs);
+      return new Chart(ctx, {
+        type: 'scatter',
+        data: {
+          datasets: [
+            {
+              label: 'Noisy data',
+              data: points,
+              borderColor: 'rgba(47, 129, 247, 0.8)',
+              backgroundColor: 'rgba(47, 129, 247, 0.6)',
+              pointRadius: 3,
+            },
+            {
+              label: 'y = 0',
+              type: 'line',
+              data: [
+                { x: minX, y: 0 },
+                { x: maxX, y: 0 }
+              ],
+              borderColor: 'rgba(220, 38, 38, 1)',
+              borderDash: [6, 4],
+              pointRadius: 0,
+              tension: 0,
+              fill: false,
+            }
+          ]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          plugins: {
+            legend: { display: false },
+            title: { display: true, text: modelType === 'a' ? 'y = a·x (through origin)' : 'y = b (constant)'}
+          },
+          scales: {
+            x: { title: { display: true, text: 'x' }, grid: { color: 'rgba(0,0,0,0.06)' } },
+            y: { title: { display: true, text: 'y' }, grid: { color: 'rgba(0,0,0,0.06)' } }
+          }
+        }
+      });
+    }
+
+    function makeMSEChart(ctx, curve, modelType) {
+      const labelParam = modelType === 'a' ? 'a' : 'b';
+      return new Chart(ctx, {
+        type: 'line',
+        data: {
+          datasets: [
+            {
+              label: `MSE(${labelParam})`,
+              data: curve.points2d,
+              borderColor: 'rgba(47,129,247,1)',
+              backgroundColor: 'rgba(47,129,247,0.15)',
+              pointRadius: 0,
+              tension: 0.05,
+              fill: true,
+            },
+            {
+              label: `Current ${labelParam}`,
+              type: 'scatter',
+              data: [{ x: 0, y: curve.yZero }],
+              borderColor: 'rgba(220, 38, 38, 1)',
+              backgroundColor: 'rgba(220, 38, 38, 1)',
+              pointRadius: 4,
+              showLine: false,
+            },
+            {
+              label: 'Path',
+              type: 'line',
+              data: [],
+              borderColor: 'rgba(31,35,40,0.45)',
+              backgroundColor: 'rgba(31,35,40,0.10)',
+              pointRadius: 2,
+              tension: 0,
+              fill: false,
+            },
+            {
+              label: 'Projections',
+              type: 'scatter',
+              data: [],
+              borderColor: 'rgba(31,35,40,0.35)',
+              backgroundColor: 'rgba(31,35,40,0.35)',
+              pointRadius: 2,
+              showLine: false,
+            }
+          ]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          plugins: {
+            legend: { display: true },
+            title: { display: true, text: `Quadratic loss vs ${labelParam}` },
+            tooltip: {
+              callbacks: {
+                title: (items) => {
+                  const it = items[0];
+                  return `${labelParam} = ${Number(it.parsed.x).toFixed(3)}`;
+                },
+                label: (item) => `MSE = ${Number(item.parsed.y).toFixed(3)}`
+              }
+            },
+          },
+          scales: {
+            x: {
+              type: 'linear',
+              title: { display: true, text: labelParam },
+              grid: { color: 'rgba(0,0,0,0.06)' },
+            },
+            y: {
+              title: { display: true, text: 'Mean Squared Error' },
+              grid: { color: 'rgba(0,0,0,0.06)' },
+            }
+          }
+        }
+      });
+    }
+
+    function refresh() {
+      destroyCharts();
+
+      const { modelType, trueParam, points } = generateDataset(20);
+      currentPoints = points;
+      currentModelType = modelType;
+      const curve = buildMSECurve(points, modelType);
+      curveCache = curve;
+
+  // Status text removed for a cleaner UI
+
+  // Update hints
+  document.getElementById('mseHint').textContent = `MSE vs ${modelType === 'a' ? 'a' : 'b'} (quadratic)`;
+
+      const dataCtx = document.getElementById('dataChart').getContext('2d');
+      const mseCtx = document.getElementById('mseChart').getContext('2d');
+
+      dataChart = makeDataChart(dataCtx, points, modelType);
+      mseChart = makeMSEChart(mseCtx, curve, modelType);
+      // Fix the y-axis range on the dataset chart for this dataset
+      (function fixYRange() {
+        const ys = currentPoints.map(p => p.y);
+        const minY = Math.min(...ys);
+        const maxY = Math.max(...ys);
+        const range = maxY - minY;
+        const pad = range === 0 ? 1 : range * 0.12; // 12% padding or 1 unit
+        dataChart.options.scales.y.min = minY - pad;
+        dataChart.options.scales.y.max = maxY + pad;
+        dataChart.update('none');
+      })();
+      // Reset animation state and initialize model line at parameter 0
+      if (animTimer) { clearInterval(animTimer); animTimer = null; }
+      paramSequence = [];
+      seqPairs = [];
+      seqIndex = 0;
+      yProjValue = curve.yMin;
+      const startBtn = document.getElementById('startBtn');
+      if (startBtn) startBtn.disabled = true;
+  const rerunBtn = document.getElementById('rerunBtn');
+  if (rerunBtn) rerunBtn.disabled = true;
+      // ensure left chart line is at 0
+      const xs = currentPoints.map(p => p.x);
+      const minX = Math.min(...xs);
+      const maxX = Math.max(...xs);
+      const p1 = currentModelType === 'a' ? { x: minX, y: 0 * minX } : { x: minX, y: 0 };
+      const p2 = currentModelType === 'a' ? { x: maxX, y: 0 * maxX } : { x: maxX, y: 0 };
+      dataChart.data.datasets[1].data = [p1, p2];
+      dataChart.update('none');
+
+      // Hide the MSE card until animation starts
+      const mseCard = document.getElementById('mseCard');
+      if (mseCard) mseCard.classList.add('hidden');
+
+      // Render tables for the new dataset and clear any parameter table
+      renderDataTable(currentPoints);
+      renderParamTable([]);
+    }
+
+    function stopAnimation() {
+      if (animTimer) {
+        clearInterval(animTimer);
+        animTimer = null;
+      }
+    }
+
+    function updateDataChartModelLine(param) {
+      const xs = currentPoints.map(p => p.x);
+      const minX = Math.min(...xs);
+      const maxX = Math.max(...xs);
+      let a = param;
+      const p1 = currentModelType === 'a' ? { x: minX, y: a * minX } : { x: minX, y: a };
+      const p2 = currentModelType === 'a' ? { x: maxX, y: a * maxX } : { x: maxX, y: a };
+      dataChart.data.datasets[1].data = [p1, p2];
+    }
+
+    function applyAnimationStep(i) {
+      // Move current marker on MSE
+      mseChart.data.datasets[1].data = [seqPairs[i]];
+      // Extend path
+      mseChart.data.datasets[2].data = seqPairs.slice(0, i + 1);
+      // Projections onto x-axis baseline
+      const proj = paramSequence.slice(0, i + 1).map(p => ({ x: p, y: yProjValue }));
+      mseChart.data.datasets[3].data = proj;
+      // Update model on data chart
+      updateDataChartModelLine(paramSequence[i]);
+      // Highlight current parameter row in the table
+      highlightParamRow(i);
+      // Render without animation for snappy updates
+      mseChart.update('none');
+      dataChart.update('none');
+    }
+
+    function startAnimation() {
+      if (!paramSequence.length || animTimer) return;
+      // Reveal the MSE plot when animation begins
+      const mseCard = document.getElementById('mseCard');
+      if (mseCard && mseCard.classList.contains('hidden')) {
+        mseCard.classList.remove('hidden');
+        // Let Chart.js recompute layout after becoming visible
+        if (mseChart && typeof mseChart.resize === 'function') {
+          mseChart.resize();
+        }
+        mseChart.update('none');
+      }
+      seqIndex = 0;
+      applyAnimationStep(seqIndex);
+      animTimer = setInterval(() => {
+        seqIndex++;
+        if (seqIndex >= paramSequence.length) {
+          stopAnimation();
+          return;
+        }
+        applyAnimationStep(seqIndex);
+      }, 600);
+    }
+
+    document.getElementById('resetBtn').addEventListener('click', () => {
+      stopAnimation();
+      refresh();
+    });
+    // Download button removed; copy-to-clipboard is the export path
+    document.getElementById('copyBtn').addEventListener('click', async (e) => {
+      if (!currentPoints || currentPoints.length === 0) return;
+      const btn = e.currentTarget;
+      const original = btn.textContent;
+      const csv = pointsToCSV(currentPoints);
+      const ok = await copyToClipboard(csv);
+      btn.textContent = ok ? 'Copied!' : 'Copy failed';
+      setTimeout(() => { btn.textContent = original; }, 1200);
+    });
+    document.getElementById('pasteBtn').addEventListener('click', () => {
+      const panel = document.getElementById('pastePanel');
+      panel.classList.toggle('hidden');
+      if (!panel.classList.contains('hidden')) {
+        // Focus textarea when shown
+        setTimeout(() => document.getElementById('pasteTextarea').focus(), 0);
+      }
+    });
+    document.getElementById('startBtn').addEventListener('click', startAnimation);
+    document.getElementById('loadPasteBtn').addEventListener('click', () => {
+      const raw = document.getElementById('pasteTextarea').value || '';
+      // Extract all numbers, accepting commas/newlines/spaces as delimiters
+      const matches = raw.match(/[-+]?\d*\.?\d+(?:[eE][-+]?\d+)?/g) || [];
+      const nums = matches.map(parseFloat).filter(v => Number.isFinite(v));
+      if (!nums.length) return; // nothing to load
+      const seq = [0, ...nums];
+      paramSequence = seq;
+      seqPairs = seq.map(p => ({ x: p, y: computeMSE(currentPoints, p, currentModelType) }));
+      const seqYMin = Math.min(...seqPairs.map(d => d.y));
+      yProjValue = Math.min(curveCache ? curveCache.yMin : Infinity, seqYMin);
+      // Reset charts to the starting state
+      mseChart.data.datasets[2].data = [];
+      mseChart.data.datasets[3].data = [];
+      mseChart.data.datasets[1].data = [seqPairs[0]];
+      mseChart.update('none');
+      updateDataChartModelLine(0);
+      dataChart.update('none');
+      const startBtn = document.getElementById('startBtn');
+      if (startBtn) startBtn.disabled = false;
+      const rerunBtn = document.getElementById('rerunBtn');
+      if (rerunBtn) rerunBtn.disabled = false;
+      renderParamTable(paramSequence);
+      highlightParamRow(0);
+    });
+    document.getElementById('closePasteBtn').addEventListener('click', () => {
+      document.getElementById('pastePanel').classList.add('hidden');
+    });
+    document.getElementById('rerunBtn').addEventListener('click', () => {
+      if (!paramSequence.length) return;
+      // Stop any running animation and reset to the initial state
+      stopAnimation();
+      seqIndex = 0;
+      // Reset charts to the starting state
+      mseChart.data.datasets[2].data = [];
+      mseChart.data.datasets[3].data = [];
+      mseChart.data.datasets[1].data = [seqPairs[0]];
+      mseChart.update('none');
+      updateDataChartModelLine(0);
+      dataChart.update('none');
+      highlightParamRow(0);
+      // Start again from the beginning
+      startAnimation();
+    });
+    document.getElementById('toggleTablesBtn').addEventListener('click', () => {
+      const section = document.getElementById('tablesSection');
+      const btn = document.getElementById('toggleTablesBtn');
+      const willShow = section.classList.contains('hidden');
+      section.classList.toggle('hidden');
+      btn.textContent = willShow ? 'Hide Tables' : 'Show Tables';
+    });
+    window.addEventListener('DOMContentLoaded', refresh);
+  </script>
+</body>
+</html>
